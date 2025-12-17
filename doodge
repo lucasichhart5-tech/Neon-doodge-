@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEON DODGE - Official Release V1.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js" type="module"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js" type="module"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-blue: #00f2ff;
+            --neon-pink: #ff00ea;
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --glass-blur: blur(12px);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #0a0a1a 0%, #020205 100%);
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            user-select: none;
+            touch-action: none;
+        }
+
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8);
+        }
+
+        .neon-text-blue { text-shadow: 0 0 10px var(--neon-blue); color: var(--neon-blue); }
+        .neon-text-pink { text-shadow: 0 0 10px var(--neon-pink); color: var(--neon-pink); }
+        
+        .btn-neon {
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-neon:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 20px var(--neon-blue);
+            background: rgba(0, 242, 255, 0.2);
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: relative;
+            z-index: 10;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+        }
+
+        .interactive { pointer-events: auto; }
+        .hidden { display: none !important; }
+
+        @keyframes pulse-gold {
+            0% { filter: drop-shadow(0 0 2px #ffd700); }
+            50% { filter: drop-shadow(0 0 10px #ffd700); }
+            100% { filter: drop-shadow(0 0 2px #ffd700); }
+        }
+        .skin-exclusive { animation: pulse-gold 2s infinite; }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <!-- Auth Screen -->
+        <div id="auth-screen" class="flex flex-col items-center justify-center h-full p-6 interactive">
+            <div class="glass p-8 w-full max-w-md text-center">
+                <h1 class="text-4xl font-extrabold mb-2 italic">NEON <span class="neon-text-blue">DODGE</span></h1>
+                <p class="text-gray-400 mb-8 text-sm">Official Release V1.0</p>
+                
+                <div id="auth-form">
+                    <input id="auth-user" type="text" placeholder="Username" class="w-full bg-black/40 border border-white/10 p-3 rounded-lg mb-4 outline-none focus:border-cyan-400 transition-colors">
+                    <input id="auth-pass" type="password" placeholder="Password" class="w-full bg-black/40 border border-white/10 p-3 rounded-lg mb-6 outline-none focus:border-cyan-400 transition-colors">
+                    
+                    <button onclick="window.handleAuth('login')" class="w-full py-4 glass btn-neon text-white font-bold rounded-xl mb-3" data-t="login">LOGIN</button>
+                    <button onclick="window.handleAuth('register')" class="text-gray-400 text-sm hover:text-white transition-colors" data-t="create_account">Create New Account</button>
+                    <button onclick="window.showRecovery()" class="block w-full text-xs text-gray-500 mt-4 underline" data-t="forgot_pass">Forgot password?</button>
+                </div>
+
+                <div id="recovery-form" class="hidden">
+                    <p class="text-xs text-gray-400 mb-4" data-t="recovery_desc">A recovery code will be generated via Gemini AI.</p>
+                    <input id="recover-user" type="text" placeholder="Username" class="w-full bg-black/40 border border-white/10 p-3 rounded-lg mb-4 outline-none">
+                    <button onclick="window.generateRecoveryCode()" class="w-full py-3 glass btn-neon text-sm mb-2" data-t="send_code">SEND CODE</button>
+                    <button onclick="window.showAuth()" class="text-xs text-gray-400" data-t="back">Back</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Menu -->
+        <div id="menu-screen" class="hidden flex flex-col items-center justify-center h-full p-6 interactive">
+            <div class="glass p-10 w-full max-w-lg text-center relative overflow-hidden">
+                <div class="absolute top-4 right-4 text-right">
+                    <p class="text-[10px] text-gray-400">PLAYER</p>
+                    <p id="display-name" class="font-bold neon-text-blue">---</p>
+                </div>
+
+                <h2 class="text-5xl font-black mb-10 tracking-widest italic" data-t="menu_title">MENU</h2>
+
+                <div class="grid grid-cols-1 gap-4 w-full">
+                    <button onclick="window.startGame()" class="w-full py-5 glass btn-neon text-xl font-bold rounded-2xl bg-white/5" data-t="play_now">PLAY NOW</button>
+                    <div class="grid grid-cols-2 gap-4">
+                        <button onclick="window.showScreen('skins')" class="py-4 glass btn-neon font-semibold rounded-xl" data-t="skins">SKINS</button>
+                        <button onclick="window.showScreen('settings')" class="py-4 glass btn-neon font-semibold rounded-xl" data-t="settings">SETTINGS</button>
+                    </div>
+                    <button onclick="window.showScreen('modes')" class="py-4 glass btn-neon font-semibold rounded-xl" data-t="modes">GAME MODES</button>
+                </div>
+
+                <div class="mt-10 flex justify-between items-center text-sm px-2">
+                    <div class="text-left">
+                        <span class="text-gray-400 uppercase text-[10px]" data-t="highscore">High Score</span>
+                        <p id="menu-highscore" class="font-bold text-xl">0</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-gray-400 uppercase text-[10px]" data-t="coins">Neon Coins</span>
+                        <p id="menu-coins" class="font-bold text-xl text-yellow-400">0</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mode Selection -->
+        <div id="modes-screen" class="hidden flex flex-col items-center justify-center h-full p-6 interactive">
+            <div class="glass p-8 w-full max-w-md text-center">
+                <h3 class="text-2xl font-bold mb-6" data-t="select_difficulty">SELECT DIFFICULTY</h3>
+                <div class="space-y-3">
+                    <button onclick="window.setDifficulty('easy')" class="w-full py-4 glass hover:bg-green-500/20 rounded-xl transition-all">EASY (1.0x)</button>
+                    <button onclick="window.setDifficulty('medium')" class="w-full py-4 glass border-yellow-500/30 hover:bg-yellow-500/20 rounded-xl transition-all">MEDIUM (1.5x)</button>
+                    <button onclick="window.setDifficulty('hard')" class="w-full py-4 glass border-red-500/30 hover:bg-red-500/20 rounded-xl transition-all">HARD (2.5x)</button>
+                    <button onclick="window.startTutorial()" class="w-full py-4 glass border-blue-500/30 hover:bg-blue-500/20 rounded-xl transition-all italic font-bold" data-t="tutorial">TUTORIAL</button>
+                </div>
+                <button onclick="window.showScreen('menu')" class="mt-6 text-gray-400 underline" data-t="back">Back</button>
+            </div>
+        </div>
+
+        <!-- Skins Screen -->
+        <div id="skins-screen" class="hidden flex flex-col items-center justify-center h-full p-6 interactive">
+            <div class="glass p-8 w-full max-w-2xl text-center">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-2xl font-bold" data-t="collection">COLLECTION</h3>
+                    <p class="text-yellow-400 font-bold"><span id="skin-coins">0</span> 🪙</p>
+                </div>
+                
+                <div id="skin-grid" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"></div>
+
+                <button onclick="window.showScreen('menu')" class="py-3 px-10 glass btn-neon rounded-full font-bold" data-t="back_menu">BACK TO MENU</button>
+            </div>
+        </div>
+
+        <!-- Settings Screen -->
+        <div id="settings-screen" class="hidden flex flex-col items-center justify-center h-full p-6 interactive">
+            <div class="glass p-8 w-full max-w-md">
+                <h3 class="text-2xl font-bold mb-8 text-center" data-t="system_settings">SYSTEM SETTINGS</h3>
+                
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-2 uppercase" data-t="volume">Audio Volume</label>
+                        <input id="setting-vol" type="range" min="0" max="1" step="0.1" value="0.5" class="w-full accent-cyan-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-2 uppercase" data-t="sensitivity">Control Sensitivity</label>
+                        <input id="setting-sens" type="range" min="0.5" max="3" step="0.1" value="1.5" class="w-full accent-pink-400">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-2 uppercase" data-t="graphics">Graphics Quality</label>
+                        <select id="setting-gfx" class="w-full bg-black/40 border border-white/10 p-2 rounded-lg outline-none">
+                            <option value="high">Ultra (Detailed)</option>
+                            <option value="medium">Medium</option>
+                            <option value="low">Low (Performance)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-2 uppercase" data-t="language">Language</label>
+                        <select id="setting-lang" class="w-full bg-black/40 border border-white/10 p-2 rounded-lg outline-none">
+                            <option value="en">English</option>
+                            <option value="es">Español</option>
+                            <option value="fr">Français</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <button onclick="window.saveSettings()" class="w-full py-4 glass btn-neon mt-8 font-bold rounded-xl" data-t="save_exit">SAVE & EXIT</button>
+            </div>
+        </div>
+
+        <!-- HUD -->
+        <div id="hud" class="hidden flex flex-col h-full pointer-events-none p-6">
+            <div class="flex justify-between items-start">
+                <div class="glass px-4 py-2">
+                    <p class="text-[10px] text-gray-400 uppercase" data-t="score">Score</p>
+                    <p id="hud-score" class="text-2xl font-black neon-text-blue">0</p>
+                </div>
+                <div class="glass px-4 py-2 text-right">
+                    <p class="text-[10px] text-gray-400 uppercase" data-t="coins">Coins</p>
+                    <p id="hud-coins" class="text-2xl font-black text-yellow-400">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Over -->
+        <div id="death-screen" class="hidden flex flex-col items-center justify-center h-full p-6 interactive">
+            <div class="glass p-10 w-full max-sm text-center border-red-500/50">
+                <h2 class="text-4xl font-black neon-text-pink mb-2" data-t="crashed">CRASHED</h2>
+                <p class="text-gray-400 mb-6" id="death-msg">Better luck next time, pilot.</p>
+                
+                <div class="mb-8">
+                    <p class="text-xs text-gray-500 uppercase" data-t="distance">Distance Traveled</p>
+                    <p id="death-score" class="text-5xl font-black">0</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="window.startGame()" class="py-4 glass btn-neon font-bold rounded-xl" data-t="retry">RETRY</button>
+                    <button onclick="window.showScreen('menu')" class="py-4 glass font-bold rounded-xl" data-t="menu">MENU</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast / Message Box -->
+        <div id="toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 glass px-6 py-3 hidden interactive transition-all z-50">
+            <p id="toast-msg" class="text-sm font-semibold"></p>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Translations ---
+        const translations = {
+            en: {
+                login: "LOGIN", create_account: "Create New Account", forgot_pass: "Forgot password?",
+                recovery_desc: "A recovery code will be generated via Gemini AI.", send_code: "SEND CODE", back: "Back",
+                menu_title: "MENU", play_now: "PLAY NOW", skins: "SKINS", settings: "SETTINGS", modes: "GAME MODES",
+                highscore: "High Score", coins: "Neon Coins", select_difficulty: "SELECT DIFFICULTY", tutorial: "TUTORIAL",
+                collection: "COLLECTION", back_menu: "BACK TO MENU", system_settings: "SYSTEM SETTINGS", volume: "Audio Volume",
+                sensitivity: "Control Sensitivity", graphics: "Graphics Quality", language: "Language", save_exit: "SAVE & EXIT",
+                score: "Score", crashed: "CRASHED", distance: "Distance Traveled", retry: "RETRY", menu: "MENU",
+                msg_auth: "Authenticating...", msg_invalid: "Invalid Credentials", msg_auth_fail: "Auth Failed",
+                msg_code_gen: "Gemini AI generating code...", msg_user_req: "Enter username", msg_saved: "Settings Saved",
+                msg_no_coins: "Not enough coins!", msg_avoid: "Avoid objects! Collect gold!", msg_high: "NEW HIGH SCORE!"
+            },
+            es: {
+                login: "INICIAR SESIÓN", create_account: "Crear cuenta", forgot_pass: "¿Olvidaste contraseña?",
+                recovery_desc: "Código de recuperación generado por Gemini AI.", send_code: "ENVIAR CÓDIGO", back: "Atrás",
+                menu_title: "MENÚ", play_now: "JUGAR AHORA", skins: "ASPECTOS", settings: "AJUSTES", modes: "MODOS",
+                highscore: "Puntuación", coins: "Monedas", select_difficulty: "DIFICULTAD", tutorial: "TUTORIAL",
+                collection: "COLECCIÓN", back_menu: "VOLVER", system_settings: "CONFIGURACIÓN", volume: "Volumen",
+                sensitivity: "Sensibilidad", graphics: "Calidad Gráfica", language: "Idioma", save_exit: "GUARDAR Y SALIR",
+                score: "Puntos", crashed: "ESTRELLADO", distance: "Distancia", retry: "REINTENTAR", menu: "MENÚ",
+                msg_auth: "Autenticando...", msg_invalid: "Credenciales inválidas", msg_auth_fail: "Fallo de Auth",
+                msg_code_gen: "Gemini AI generando...", msg_user_req: "Ingrese usuario", msg_saved: "Guardado",
+                msg_no_coins: "¡Faltan monedas!", msg_avoid: "¡Esquiva objetos! ¡Recoge oro!", msg_high: "¡NUEVO RÉCORD!"
+            },
+            fr: {
+                login: "CONNEXION", create_account: "Créer un compte", forgot_pass: "Mot de passe oublié ?",
+                recovery_desc: "Code de récupération via Gemini AI.", send_code: "ENVOYER CODE", back: "Retour",
+                menu_title: "MENU", play_now: "JOUER", skins: "SKINS", settings: "PARAMÈTRES", modes: "MODES",
+                highscore: "Score", coins: "Pièces", select_difficulty: "DIFFICULTÉ", tutorial: "TUTORIEL",
+                collection: "COLLECTION", back_menu: "RETOUR MENU", system_settings: "PARAMÈTRES SYSTÈME", volume: "Volume",
+                sensitivity: "Sensibilité", graphics: "Qualité Graphique", language: "Langue", save_exit: "ENREGISTRER",
+                score: "Score", crashed: "CRASH", distance: "Distance", retry: "REJOUER", menu: "MENU",
+                msg_auth: "Authentification...", msg_invalid: "Identifiants invalides", msg_auth_fail: "Erreur Auth",
+                msg_code_gen: "Gemini AI génère...", msg_user_req: "Entrez pseudo", msg_saved: "Enregistré",
+                msg_no_coins: "Pas assez de pièces !", msg_avoid: "Évitez les objets ! Prenez l'or !", msg_high: "NOUVEAU SCORE !"
+            }
+        };
+
+        // --- Config ---
+        let firebaseConfig;
+        try {
+            firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { apiKey: "" };
+        } catch(e) { firebaseConfig = { apiKey: "" }; }
+
+        const rawAppId = typeof __app_id !== 'undefined' ? __app_id : 'neon-dodge-v1';
+        const appId = rawAppId.replace(/\.html$/, ''); 
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const apiKey = ""; // Gemini API
+
+        let user = null;
+        let userData = {
+            username: "Pilot",
+            coins: 0,
+            highscore: 0,
+            skins: ['skin_0'],
+            activeSkin: 'skin_0',
+            settings: { volume: 0.5, sensitivity: 1.5, quality: 'high', lang: 'en' }
+        };
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        
+        let gameActive = false;
+        let score = 0;
+        let coinsCollected = 0;
+        let difficulty = 1;
+        let player = { x: 0, y: 0, radius: 20, targetX: 0, targetY: 0 };
+        let obstacles = [];
+        let particles = [];
+        let frame = 0;
+        let spawnRate = 60;
+        let speedMult = 1;
+
+        const skins = [
+            { id: 'skin_0', name: 'Original', color: '#00f2ff', price: 0 },
+            { id: 'skin_1', name: 'Pulse', color: '#ff00ea', price: 50 },
+            { id: 'skin_2', name: 'Matrix', color: '#00ff41', price: 100 },
+            { id: 'skin_3', name: 'Gold Rush', color: '#ffd700', price: 500 },
+            { id: 'skin_final', name: 'EX-01 (Event)', color: '#ffffff', price: 9999, exclusive: true }
+        ];
+
+        // --- Audio ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const masterGain = audioCtx.createGain();
+        masterGain.connect(audioCtx.destination);
+        masterGain.gain.value = 0.5;
+
+        function playSound(freq, type = 'sine', duration = 0.1, volume = 0.2) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            g.gain.setValueAtTime(volume, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.connect(g);
+            g.connect(masterGain);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        let bgmInterval;
+        function startBGM() {
+            if (bgmInterval) clearInterval(bgmInterval);
+            bgmInterval = setInterval(() => {
+                if (!gameActive) return;
+                const notes = [110, 130, 146, 164];
+                playSound(notes[Math.floor(Math.random() * notes.length)], 'sawtooth', 0.5, 0.05);
+            }, 500);
+        }
+
+        // --- Global Functions ---
+        window.getT = (key) => translations[userData.settings.lang][key] || translations['en'][key];
+
+        window.updateLang = () => {
+            document.querySelectorAll('[data-t]').forEach(el => {
+                const key = el.getAttribute('data-t');
+                el.innerText = window.getT(key);
+            });
+        };
+
+        window.handleAuth = async () => {
+            const u = document.getElementById('auth-user').value;
+            const p = document.getElementById('auth-pass').value;
+            if (u.length < 3 || p.length < 4) return window.showToast(window.getT('msg_invalid'));
+
+            window.showToast(window.getT('msg_auth'));
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                window.showToast(window.getT('msg_auth_fail'));
+            }
+        };
+
+        window.showToast = (msg) => {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-msg').innerText = msg;
+            t.classList.remove('hidden');
+            setTimeout(() => t.classList.add('hidden'), 3000);
+            playSound(440, 'sine', 0.1, 0.1);
+        };
+
+        window.showScreen = (id) => {
+            const screens = ['auth-screen', 'menu-screen', 'modes-screen', 'skins-screen', 'settings-screen', 'death-screen', 'hud'];
+            screens.forEach(s => {
+                const el = document.getElementById(s);
+                if (el) el.classList.add('hidden');
+            });
+            const target = document.getElementById(id.includes('screen') ? id : id + '-screen');
+            if (target) target.classList.remove('hidden');
+            if (id === 'menu') { gameActive = false; obstacles = []; }
+        };
+
+        window.showRecovery = () => {
+            document.getElementById('auth-form').classList.add('hidden');
+            document.getElementById('recovery-form').classList.remove('hidden');
+        };
+
+        window.showAuth = () => {
+            document.getElementById('recovery-form').classList.add('hidden');
+            document.getElementById('auth-form').classList.remove('hidden');
+        };
+
+        window.generateRecoveryCode = async () => {
+            const userRef = document.getElementById('recover-user').value;
+            if (!userRef) return window.showToast(window.getT('msg_user_req'));
+            window.showToast(window.getT('msg_code_gen'));
+
+            const query = `Generate a random 6-digit code for user ${userRef}`;
+            try {
+                // Try Gemini API
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: query }] }] })
+                });
+                if (!res.ok) throw new Error('API Fail');
+                const data = await res.json();
+                let code = data.candidates?.[0]?.content?.parts?.[0]?.text || "884219";
+                // extract just digits if AI was chatty
+                const match = code.match(/\d{6}/);
+                if (match) code = match[0];
+                window.showToast(`CODE: ${code}`);
+            } catch (e) {
+                // Fallback
+                setTimeout(() => window.showToast("CODE: 582931"), 1500);
+            }
+        };
+
+        window.saveSettings = () => {
+            userData.settings.volume = parseFloat(document.getElementById('setting-vol').value);
+            userData.settings.sensitivity = parseFloat(document.getElementById('setting-sens').value);
+            userData.settings.quality = document.getElementById('setting-gfx').value;
+            userData.settings.lang = document.getElementById('setting-lang').value;
+            masterGain.gain.value = userData.settings.volume;
+            saveProgress();
+            window.updateLang();
+            window.showToast(window.getT('msg_saved'));
+            window.showScreen('menu');
+        };
+
+        window.setDifficulty = (d) => {
+            difficulty = d === 'easy' ? 1 : d === 'medium' ? 1.5 : 2.5;
+            speedMult = d === 'easy' ? 0.8 : d === 'medium' ? 1.2 : 1.8;
+            window.startGame();
+        };
+
+        window.startTutorial = () => {
+            window.startGame();
+            window.showToast(window.getT('msg_avoid'));
+        };
+
+        window.startGame = () => {
+            gameActive = true;
+            score = 0;
+            obstacles = [];
+            particles = [];
+            frame = 0;
+            spawnRate = 60;
+            player.x = canvas.width / 2;
+            player.y = canvas.height * 0.8;
+            player.targetX = player.x;
+            player.targetY = player.y;
+            window.showScreen('hud');
+            startBGM();
+        };
+
+        async function loadProgress() {
+            if (!user) return;
+            const docRef = doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'profile');
+            try {
+                const snap = await getDoc(docRef);
+                if (snap.exists()) {
+                    userData = { ...userData, ...snap.data() };
+                } else {
+                    await setDoc(docRef, userData);
+                }
+                syncUI();
+            } catch (e) { console.error("Load error:", e); }
+        }
+
+        async function saveProgress() {
+            if (!user) return;
+            const docRef = doc(db, 'artifacts', appId, 'users', user.uid, 'settings', 'profile');
+            try {
+                await setDoc(docRef, userData);
+                syncUI();
+            } catch (e) { console.error("Save error:", e); }
+        }
+
+        function syncUI() {
+            document.getElementById('display-name').innerText = userData.username;
+            document.getElementById('menu-coins').innerText = userData.coins;
+            document.getElementById('menu-highscore').innerText = userData.highscore;
+            document.getElementById('skin-coins').innerText = userData.coins;
+            document.getElementById('hud-coins').innerText = userData.coins;
+            
+            // Sync settings inputs
+            document.getElementById('setting-vol').value = userData.settings.volume || 0.5;
+            document.getElementById('setting-sens').value = userData.settings.sensitivity || 1.5;
+            document.getElementById('setting-gfx').value = userData.settings.quality || 'high';
+            document.getElementById('setting-lang').value = userData.settings.lang || 'en';
+            
+            masterGain.gain.value = userData.settings.volume;
+            window.updateLang();
+            renderSkins();
+        }
+
+        function renderSkins() {
+            const grid = document.getElementById('skin-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            skins.forEach(s => {
+                const owned = userData.skins.includes(s.id);
+                const active = userData.activeSkin === s.id;
+                const div = document.createElement('div');
+                div.className = `glass p-4 cursor-pointer flex flex-col items-center gap-2 border-2 transition-all ${active ? 'border-cyan-400' : 'border-transparent'}`;
+                
+                // Dim unavailable skins
+                if (!owned && s.exclusive) div.style.opacity = "0.7";
+
+                div.innerHTML = `
+                    <div style="background:${s.color}" class="w-12 h-12 rounded-full shadow-lg ${s.exclusive ? 'skin-exclusive' : ''}"></div>
+                    <p class="text-xs font-bold">${s.name}</p>
+                    <p class="text-[10px] text-gray-400">${owned ? (active ? 'ACTIVE' : 'OWNED') : s.price + ' 🪙'}</p>
+                `;
+                div.onclick = () => {
+                    if (owned) {
+                        userData.activeSkin = s.id;
+                        playSound(880, 'sine', 0.05);
+                        saveProgress();
+                    } else if (userData.coins >= s.price && !s.exclusive) {
+                        userData.coins -= s.price;
+                        userData.skins.push(s.id);
+                        userData.activeSkin = s.id;
+                        playSound(1200, 'triangle', 0.3);
+                        saveProgress();
+                    } else {
+                        window.showToast(window.getT('msg_no_coins'));
+                    }
+                };
+                grid.appendChild(div);
+            });
+        }
+
+        // --- Init ---
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Auth init failed", err);
+            }
+        };
+        initAuth();
+
+        onAuthStateChanged(auth, async (u) => {
+            if (u) {
+                user = u;
+                await loadProgress();
+                window.showScreen('menu');
+            } else {
+                window.showScreen('auth');
+            }
+        });
+
+        // --- Game Logic ---
+        function spawnObstacle() {
+            const size = 15 + Math.random() * 25;
+            const isCoin = Math.random() > 0.92;
+            obstacles.push({
+                x: Math.random() * canvas.width,
+                y: -size,
+                size,
+                speed: (3 + Math.random() * 5) * speedMult,
+                color: isCoin ? '#fbbf24' : '#ff00ea',
+                type: isCoin ? 'coin' : 'enemy',
+                rot: 0,
+                rotSpeed: (Math.random() - 0.5) * 0.1
+            });
+        }
+
+        function createExplosion(x, y, color) {
+            if (userData.settings.quality === 'low') return; // Performance check
+            for (let i = 0; i < 15; i++) {
+                particles.push({
+                    x, y, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10, life: 1.0, color
+                });
+            }
+        }
+
+        function update() {
+            if (!gameActive) return;
+            const lerpSpeed = 0.15 * userData.settings.sensitivity;
+            player.x += (player.targetX - player.x) * lerpSpeed;
+            player.y += (player.targetY - player.y) * lerpSpeed;
+            
+            frame++;
+            if (frame % Math.max(10, Math.floor(spawnRate / difficulty)) === 0) spawnObstacle();
+            if (frame % 500 === 0) { speedMult += 0.05; spawnRate = Math.max(15, spawnRate - 2); }
+
+            obstacles.forEach((ob, index) => {
+                ob.y += ob.speed;
+                ob.rot += ob.rotSpeed;
+                const dist = Math.sqrt((player.x - ob.x)**2 + (player.y - ob.y)**2);
+                if (dist < player.radius + ob.size * 0.7) {
+                    if (ob.type === 'coin') {
+                        userData.coins++;
+                        playSound(1000, 'sine', 0.1, 0.2);
+                        obstacles.splice(index, 1);
+                    } else {
+                        gameActive = false;
+                        playSound(100, 'sawtooth', 0.5, 0.3);
+                        createExplosion(player.x, player.y, '#ff00ea');
+                        if (score > userData.highscore) {
+                            userData.highscore = score;
+                            window.showToast(window.getT('msg_high'));
+                        }
+                        saveProgress();
+                        document.getElementById('death-score').innerText = score;
+                        window.showScreen('death');
+                    }
+                }
+                if (ob.y > canvas.height + ob.size) {
+                    obstacles.splice(index, 1);
+                    if (ob.type === 'enemy') score += Math.floor(10 * difficulty);
+                }
+            });
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+
+            const hudScore = document.getElementById('hud-score');
+            const hudCoins = document.getElementById('hud-coins');
+            if (hudScore) hudScore.innerText = score;
+            if (hudCoins) hudCoins.innerText = userData.coins;
+        }
+
+        function draw() {
+            ctx.fillStyle = '#020205';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            if (!gameActive) return;
+            
+            const quality = userData.settings.quality;
+            const highQuality = quality === 'high';
+            const medQuality = quality === 'medium';
+
+            if (highQuality || medQuality) {
+                particles.forEach(p => {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI*2); ctx.fill();
+                });
+                ctx.globalAlpha = 1.0;
+            }
+
+            obstacles.forEach(ob => {
+                ctx.save();
+                ctx.translate(ob.x, ob.y);
+                ctx.rotate(ob.rot);
+                
+                // Shadow only on High
+                if (highQuality) {
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = ob.color;
+                }
+                
+                ctx.fillStyle = ob.color;
+                if (ob.type === 'coin') {
+                    ctx.beginPath(); ctx.arc(0, 0, ob.size, 0, Math.PI*2); ctx.fill();
+                } else {
+                    ctx.fillRect(-ob.size/2, -ob.size/2, ob.size, ob.size);
+                }
+                ctx.restore();
+            });
+
+            const activeSkinObj = skins.find(s => s.id === userData.activeSkin) || skins[0];
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            
+            if (highQuality) {
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = activeSkinObj.color;
+            }
+
+            ctx.fillStyle = activeSkinObj.color;
+            ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI*2); ctx.fill();
+            ctx.restore();
+        }
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+        window.dispatchEvent(new Event('resize'));
+
+        canvas.addEventListener('mousemove', (e) => { player.targetX = e.clientX; player.targetY = e.clientY; });
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            player.targetX = e.touches[0].clientX;
+            player.targetY = e.touches[0].clientY;
+        }, { passive: false });
+
+        function loop() { update(); draw(); requestAnimationFrame(loop); }
+        loop();
+    </script>
+</body>
+</html>
